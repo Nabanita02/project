@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>AI Based Pollution Forecast Dashboard</title>
+
+<style>
+
+/* ===== BACKGROUND ===== */
+
+body{
+margin:0;
+font-family: 'Segoe UI', sans-serif;
+
+background-image:
+url("https://images.unsplash.com/photo-1508057198894-247b23fe5ade");
+
+background-size: cover;
+background-position: center;
+
+color:white;
+}
+
+/* DARK OVERLAY */
+
+.overlay{
+background: rgba(0,0,0,0.65);
+min-height:100vh;
+padding:20px;
+}
+
+/* TITLE */
+
+h1{
+text-align:center;
+font-size:38px;
+margin-bottom:20px;
+}
+
+<!-- LEAFLET MAP CSS -->
+
+<link
+rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+/>
+
+<!-- LEAFLET MAP JS -->
+
+<script
+src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+/* SEARCH BOX */
+
+.search-box{
+display:flex;
+justify-content:center;
+gap:10px;
+margin-bottom:20px;
+flex-wrap:wrap;
+}
+
+input{
+padding:12px;
+width:260px;
+border-radius:8px;
+border:none;
+font-size:16px;
+}
+
+/* BUTTON */
+
+button{
+padding:12px 18px;
+border:none;
+border-radius:8px;
+cursor:pointer;
+
+font-size:15px;
+font-weight:bold;
+
+background:#00bcd4;
+color:white;
+
+transition:0.3s;
+}
+
+button:hover{
+background:#0097a7;
+}
+
+/* CARD */
+
+.card{
+
+background: rgba(255,255,255,0.1);
+
+padding:20px;
+
+border-radius:15px;
+
+width:320px;
+
+margin:auto;
+
+backdrop-filter: blur(10px);
+
+text-align:center;
+
+}
+
+/* AQI */
+
+.aqi{
+font-size:40px;
+font-weight:bold;
+margin:10px;
+}
+
+/* AQI COLORS */
+
+.good{ color:#00e676; }
+
+.moderate{ color:#ffeb3b; }
+
+.unhealthy{ color:#ff9800; }
+
+.hazardous{ color:#f44336; }
+
+/* ERROR */
+
+.error{
+color:red;
+margin-top:10px;
+}
+
+/* IMAGE */
+
+.pollution-img{
+width:100%;
+border-radius:12px;
+margin-top:15px;
+}
+
+/* ===== MAP STYLE ===== */
+
+#map{
+
+height:400px;
+
+width:90%;
+
+margin:20px auto;
+
+border-radius:15px;
+
+border:2px solid white;
+
+box-shadow:0 0 20px rgba(0,0,0,0.6);
+
+}
+
+</style>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script
+src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+</head>
+
+<body>
+
+<div class="overlay">
+
+<h1> AI Based Pollution Forecast Dashboard</h1>
+
+<!-- SEARCH -->
+
+<div class="search-box">
+
+<input
+type="text"
+id="cityInput"
+placeholder="Enter City Name"
+/>
+
+<button onclick="searchCity()">
+🔍 Search
+</button>
+
+<button onclick="getLiveLocation()">
+📍 Live Location
+</button>
+
+</div>
+
+<!-- CARD -->
+
+<div class="card">
+
+<h2 id="cityName">
+City: --
+</h2>
+
+<div id="aqiValue" class="aqi">
+AQI: --
+</div>
+
+<p id="statusText">
+Status: --
+</p>
+
+<p id="temp">
+🌡 Temperature: --
+</p>
+
+<p id="pm25">
+PM2.5: --
+</p>
+
+<p id="pm10">
+PM10: --
+</p>
+
+<p id="errorMsg" class="error">
+</p>
+
+<img
+src="https://images.unsplash.com/photo-1569163139394-de44cb5894db"
+class="pollution-img"
+/>
+
+</div>
+<div id="map"></div>
+</div>
+
+<script>
+
+    /* ===== MAP SETUP ===== */
+
+let map;
+let marker;
+
+/* Initialize Map */
+
+function initMap(){
+
+map = L.map('map').setView(
+[26.1445, 91.7362], 10
+); // Default Guwahati
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+attribution: '© OpenStreetMap'
+}).addTo(map);
+
+marker = L.marker(
+[26.1445, 91.7362]
+).addTo(map);
+
+}
+
+
+function updateMap(lat, lon){
+
+if(marker){
+
+marker.setLatLng([lat, lon]);
+
+}
+
+if(map){
+
+map.setView(
+[lat, lon],
+10,
+{ animate: true }
+);
+
+}
+
+}
+
+/* ===== ADD YOUR API KEY ===== */
+
+const API_KEY = "b71b0f37ef81ea9db277e304b0b173e7";
+
+/* ===== AQI STATUS ===== */
+
+function setAQIStatus(aqi){
+
+let status="";
+let className="";
+
+if(aqi==1){
+status="Good";
+className="good";
+}
+else if(aqi==2){
+status="Moderate";
+className="moderate";
+}
+else if(aqi==3){
+status="Unhealthy";
+className="unhealthy";
+}
+else{
+status="Hazardous";
+className="hazardous";
+}
+
+document.getElementById("statusText").innerHTML =
+"Status: " + status;
+
+document.getElementById("aqiValue").className =
+"aqi " + className;
+
+}
+
+/* ===== WEATHER ===== */
+
+async function getWeather(lat,lon,city){
+
+try{
+
+let url =
+`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`;
+
+let response = await fetch(url);
+
+let data = await response.json();
+
+if(data.cod!=200){
+
+document.getElementById("errorMsg").innerHTML =
+"Weather data not available";
+
+return;
+
+}
+
+document.getElementById("temp").innerHTML =
+"🌡 Temperature: " +
+data.main.temp +
+" °C";
+
+}
+
+catch{
+
+document.getElementById("errorMsg").innerHTML =
+"Weather loading error";
+
+}
+
+}
+
+/* ===== POLLUTION ===== */
+
+async function getPollution(lat,lon,city){
+
+try{
+
+let url =
+`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${API_KEY}`;
+
+let response = await fetch(url);
+
+let data = await response.json();
+
+if(!data.list){
+
+document.getElementById("errorMsg").innerHTML =
+"Pollution data unavailable";
+
+return;
+
+}
+
+let aqi = data.list[0].main.aqi;
+
+let pm25 = data.list[0].components.pm2_5;
+
+let pm10 = data.list[0].components.pm10;
+
+document.getElementById("cityName").innerHTML =
+"City: " + city;
+
+document.getElementById("aqiValue").innerHTML =
+"AQI: " + aqi;
+
+document.getElementById("pm25").innerHTML =
+"PM2.5: " + pm25;
+
+document.getElementById("pm10").innerHTML =
+"PM10: " + pm10;
+
+setAQIStatus(aqi);
+
+}
+
+catch{
+
+document.getElementById("errorMsg").innerHTML =
+"Pollution loading error";
+
+}
+
+}
+
+/* ===== SEARCH CITY ===== */
+
+async function searchCity(){
+
+let city =
+document.getElementById("cityInput").value;
+
+document.getElementById("errorMsg").innerHTML="";
+
+if(city==""){
+
+document.getElementById("errorMsg").innerHTML =
+"Enter city name";
+
+return;
+
+}
+
+try{
+
+let geo =
+`https://api.openweathermap.org/geo/1.0/direct?q=${city}&limit=1&appid=${API_KEY}`;
+
+let response =
+await fetch(geo);
+
+let data =
+await response.json();
+
+if(data.length==0){
+
+document.getElementById("errorMsg").innerHTML =
+"City not found";
+
+return;
+
+}
+
+let lat = data[0].lat;
+
+let lon = data[0].lon;
+
+updateMap(lat, lon);
+
+getWeather(lat,lon,city);
+
+getPollution(lat,lon,city);
+
+}
+
+catch{
+
+document.getElementById("errorMsg").innerHTML =
+"Search error";
+
+}
+
+}
+
+/* ===== LIVE LOCATION ===== */
+
+function getLiveLocation(){
+
+if(navigator.geolocation){
+
+navigator.geolocation.getCurrentPosition(
+
+function(position){
+
+let lat =
+position.coords.latitude;
+
+let lon =
+position.coords.longitude;
+
+let city =
+"Your Location";
+
+updateMap(lat, lon);
+
+getWeather(lat,lon,city);
+
+getPollution(lat,lon,city);
+
+},
+
+function(){
+
+document.getElementById("errorMsg").innerHTML =
+"Location permission denied";
+
+}
+
+);
+
+}
+
+else{
+
+document.getElementById("errorMsg").innerHTML =
+"Location not supported";
+
+}
+
+}
+
+/* ===== LOAD DEFAULT CITY (GUWAHATI) ===== */
+
+document.addEventListener("DOMContentLoaded", function(){
+
+initMap();
+
+let defaultCity = "Guwahati";
+
+let cityBox =
+document.getElementById("cityInput");
+
+if(cityBox){
+
+cityBox.value = defaultCity;
+
+searchCity();
+
+}
+
+});
+
+</script>
+
+</body>
+</html>
